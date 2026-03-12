@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blue Pong vs Computer</title>
+  <style>
+    :root {
+      --bg: #0b1a3d;
+      --line: #3c6fb1;
+      --paddle: #3e83f0;
+      --paddle2: #1a5199;
+      --ball: #7ab8ff;
+      --text: #b2d5ff;
+      --shadow: rgba(0, 83, 183, 0.5);
+    }
+
+    body {
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: radial-gradient(circle at 30% 30%, #0f2c6a 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    canvas {
+      border: 3px solid var(--line);
+      box-shadow: 0 0 20px var(--shadow);
+      background-color: #071132;
+    }
+
+    #status {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      text-align: center;
+      font-size: 18px;
+      letter-spacing: 0.02rem;
+      text-shadow: 0 0 4px rgba(17, 117, 235, 0.7);
+    }
+
+    #help {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      font-size: 14px;
+      text-align: center;
+      color: #aacaf4;
+    }
+
+    #restart {
+      padding: 6px 14px;
+      border: 1px solid #5d8dd8;
+      background: #123c8e;
+      color: #cbe8ff;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+      box-shadow: 0 3px 8px rgba(36, 78, 161, 0.45);
+      transition: transform 0.1s ease, background 0.2s ease;
+    }
+
+    #restart:hover {
+      transform: translateY(-1px);
+      background: #1c5ac4;
+    }
+  </style>
+</head>
+<body>
+  <div id="status">Use W/S or Up/Down arrows to move. Press Space to pause/play.</div>
+  <canvas id="game" width="900" height="540"></canvas>
+  <div id="help">
+    Player: Left<br />Computer: Right<br />First to 11 wins.<br />Current Mode: Single Player vs Computer
+  </div>
+  <button id="restart">Restart</button>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const status = document.getElementById("status");
+    const restart = document.getElementById("restart");
+
+    const width = canvas.width;
+    const height = canvas.height;
+
+    const paddleHeight = 100;
+    const paddleWidth = 14;
+    const goalScore = 11;
+
+    const player = {
+      x: 20,
+      y: height / 2 - paddleHeight / 2,
+      w: paddleWidth,
+      h: paddleHeight,
+      dy: 0,
+      speed: 7,
+      score: 0
+    };
+
+    const ai = {
+      x: width - 20 - paddleWidth,
+      y: height / 2 - paddleHeight / 2,
+      w: paddleWidth,
+      h: paddleHeight,
+      speed: 5,
+      score: 0
+    };
+
+    const ball = {
+      x: width / 2,
+      y: height / 2,
+      r: 10,
+      speed: 6,
+      dx: 6,
+      dy: 4
+    };
+
+    let isRunning = true;
+    let winner = null;
+
+    function resetBall(direction = 1) {
+      ball.x = width / 2;
+      ball.y = height / 2;
+      ball.speed = 6;
+      const angle = (Math.random() * Math.PI / 4) - (Math.PI / 8);
+      ball.dx = direction * ball.speed * Math.cos(angle);
+      ball.dy = ball.speed * Math.sin(angle);
+    }
+
+    function drawRoundedRect(x, y, w, h, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      // midline
+      ctx.strokeStyle = "#2f6cb0";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([11, 16]);
+      ctx.beginPath();
+      ctx.moveTo(width / 2, 0);
+      ctx.lineTo(width / 2, height);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      drawRoundedRect(player.x, player.y, player.w, player.h, 6, "var(--paddle)");
+      drawRoundedRect(ai.x, ai.y, ai.w, ai.h, 6, "var(--paddle2)");
+
+      ctx.fillStyle = "var(--ball)";
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "var(--text)";
+      ctx.font = "bold 50px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.fillText(player.score, width / 4, 70);
+      ctx.fillText(ai.score, (3 * width) / 4, 70);
+
+      ctx.font = "14px Segoe UI";
+      ctx.fillText("W/S or Up/Down: Move", width / 2, height - 40);
+    }
+
+    function update() {
+      if (!isRunning || winner) return;
+
+      // player movement
+      player.y += player.dy;
+      if (player.y < 0) player.y = 0;
+      if (player.y + player.h > height) player.y = height - player.h;
+
+      // ai movement (simple tracking)
+      const target = ball.y - ai.h / 2;
+      const diff = target - ai.y;
+      const learning = 0.15;
+      ai.y += diff * learning;
+      if (ai.y < 0) ai.y = 0;
+      if (ai.y + ai.h > height) ai.y = height - ai.h;
+
+      // ball movement
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      if (ball.y - ball.r < 0 || ball.y + ball.r > height) {
+        ball.dy = -ball.dy;
+        ball.y = Math.max(ball.r, Math.min(height - ball.r, ball.y));
+      }
+
+      const collidePaddle = (p) => {
+        return ball.x - ball.r < p.x + p.w && ball.x + ball.r > p.x && ball.y + ball.r > p.y && ball.y - ball.r < p.y + p.h;
+      };
+
+      if (collidePaddle(player) && ball.dx < 0) {
+        ball.dx = -ball.dx;
+        const hitPoint = (ball.y - (player.y + player.h / 2)) / (player.h / 2);
+        const angle = hitPoint * (Math.PI / 4);
+        ball.speed += 0.35;
+        ball.dx = ball.speed * Math.cos(angle);
+        ball.dy = ball.speed * Math.sin(angle);
+      }
+
+      if (collidePaddle(ai) && ball.dx > 0) {
+        ball.dx = -ball.dx;
+        const hitPoint = (ball.y - (ai.y + ai.h / 2)) / (ai.h / 2);
+        const angle = hitPoint * (Math.PI / 4);
+        ball.speed += 0.35;
+        ball.dx = -ball.speed * Math.cos(angle);
+        ball.dy = ball.speed * Math.sin(angle);
+      }
+
+      if (ball.x + ball.r < 0) {
+        ai.score += 1;
+        if (ai.score >= goalScore) {
+          winner = "Computer";
+          isRunning = false;
+        }
+        resetBall(1);
+      }
+
+      if (ball.x - ball.r > width) {
+        player.score += 1;
+        if (player.score >= goalScore) {
+          winner = "Player";
+          isRunning = false;
+        }
+        resetBall(-1);
+      }
+
+      if (!winner) {
+        status.textContent = `First to ${goalScore}. Player: ${player.score} - Computer: ${ai.score}`;
+      }
+
+      if (winner) {
+        status.textContent = `${winner} wins! Press Restart or Space to play again.`;
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+        player.dy = -player.speed;
+      }
+      if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") {
+        player.dy = player.speed;
+      }
+      if (e.key === " " || e.key === "Spacebar") {
+        e.preventDefault();
+        if (winner) {
+          player.score = 0;
+          ai.score = 0;
+          winner = null;
+          isRunning = true;
+          resetBall(Math.random() > 0.5 ? 1 : -1);
+        } else {
+          isRunning = !isRunning;
+          status.textContent = isRunning ? "Game resumed." : "Paused. Press Space to resume.";
+        }
+      }
+    });
+
+    document.addEventListener("keyup", (e) => {
+      if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+        if (player.dy < 0) player.dy = 0;
+      }
+      if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") {
+        if (player.dy > 0) player.dy = 0;
+      }
+    });
+
+    const gameArea = document.body;
+    gameArea.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const y = e.clientY - rect.top - player.h / 2;
+      if (y >= 0 && y + player.h <= height) {
+        player.y = y;
+      }
+    });
+
+    restart.addEventListener("click", () => {
+      player.score = 0;
+      ai.score = 0;
+      winner = null;
+      isRunning = true;
+      player.y = height / 2 - paddleHeight / 2;
+      ai.y = height / 2 - paddleHeight / 2;
+      resetBall(Math.random() > 0.5 ? 1 : -1);
+      status.textContent = "Use W/S or Up/Down arrows to move. Press Space to pause/play.";
+    });
+
+    resetBall(1);
+    loop();
+  </script>
+</body>
+</html>
