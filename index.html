@@ -150,6 +150,12 @@
       ctx.fill();
     }
 
+    const rootStyles = getComputedStyle(document.documentElement);
+    const paddleColor = rootStyles.getPropertyValue("--paddle").trim() || "#ffffff";
+    const paddle2Color = rootStyles.getPropertyValue("--paddle2").trim() || "#ffffff";
+    const ballColor = rootStyles.getPropertyValue("--ball").trim() || "#7ab8ff";
+    const textColor = rootStyles.getPropertyValue("--text").trim() || "#ffffff";
+
     function draw() {
       ctx.clearRect(0, 0, width, height);
 
@@ -163,15 +169,15 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      drawRoundedRect(player.x, player.y, player.w, player.h, 6, "var(--paddle)");
-      drawRoundedRect(ai.x, ai.y, ai.w, ai.h, 6, "var(--paddle2)");
+      drawRoundedRect(player.x, player.y, player.w, player.h, 6, paddleColor);
+      drawRoundedRect(ai.x, ai.y, ai.w, ai.h, 6, paddle2Color);
 
-      ctx.fillStyle = "var(--ball)";
+      ctx.fillStyle = ballColor;
       ctx.beginPath();
       ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "var(--text)";
+      ctx.fillStyle = textColor;
       ctx.font = "bold 50px Segoe UI";
       ctx.textAlign = "center";
       ctx.fillText(player.score, width / 4, 70);
